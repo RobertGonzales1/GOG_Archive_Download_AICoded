@@ -1,0 +1,33 @@
+# --- NEVER COMMIT THESE: account credentials -------------------------------
+# gogcli authenticates with a file named "cookie" holding your GOG browser
+# session. Anyone with it can act as you on GOG.
+cookie
+cookie.*
+*.cookie
+cookies.txt
+
+# --- gogcli binary (download it yourself, see README) ----------------------
+gogcli
+gogcli.exe
+
+# --- Per-archive state: describes YOUR library, not useful to others -------
+manifest.json
+manifest-backup-*.json
+manifest-generation-warnings.json
+manifest-generation-progress.json
+actions.json
+protected-files.tsv
+protected-files.tsv.backup-*
+skip-32bit-urls.txt
+deletion-report-*.txt
+.update-gog-archive.lock
+logs/
+
+# --- Game files, if someone runs git inside an archive folder --------------
+*.exe
+*.bin
+*.zip
+*.pdf
+*.sh
+*.pkg
+*.dmg
