@@ -9,6 +9,9 @@ cookies.txt
 # --- gogcli binary (download it yourself, see README) ----------------------
 gogcli
 gogcli.exe
+gogcli-previous.exe
+gogcli-version.txt
+.gogcli-update/
 
 # --- Per-archive state: describes YOUR library, not useful to others -------
 manifest.json

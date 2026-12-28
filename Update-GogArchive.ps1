@@ -62,6 +62,9 @@
     Generate, plan and audit, then stop. Game files are never modified.
     Combines with -ProtectNetLoss (which still writes protection metadata).
 
+.PARAMETER NoUpdate
+    Don't look for a newer gogcli first.
+
 .PARAMETER MaxDeletions
     Block if the plan would delete more than this many files.
 
@@ -91,7 +94,8 @@ param(
     [switch]   $AcceptShrink,
     [switch]   $ProtectNetLoss,
     [switch]   $NoSpinner,
-    [switch]   $SkipGenerate
+    [switch]   $SkipGenerate,
+    [switch]   $NoUpdate
 )
 
 Set-StrictMode -Version Latest
@@ -145,6 +149,61 @@ function Resolve-Gogcli {
         if (Test-Path -LiteralPath $candidate) { return $candidate }
     }
     throw "gogcli not found in $Directory"
+}
+
+# Installs a newer gogcli when GitHub has one. GOG changes its site now and then, and
+# an old gogcli then stops working (0.24.1 and older stopped when GOG changed a field).
+# The download must match the checksum GitHub publishes, and the new copy must start.
+# The copy it replaces stays as gogcli-previous.exe. A problem in here never stops the
+# run: it carries on with the gogcli already in the folder. Skip it with -NoUpdate.
+function Update-Gogcli {
+    $versionFile = 'gogcli-version.txt'
+    $work = Join-Path (Get-Location).Path '.gogcli-update'
+    try {
+        if ((Split-Path -Leaf $script:Gog) -ne 'gogcli.exe') { return }   # only the Windows build
+        Write-Step 'Checking for a newer gogcli'
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $ProgressPreference = 'SilentlyContinue'
+        $release = Invoke-RestMethod -UseBasicParsing -TimeoutSec 30 -Uri 'https://api.github.com/repos/Magnitus-/gogcli/releases/latest'
+        $tag = [string]$release.tag_name
+        if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw "unexpected version '$tag'" }
+        $have = 'v0.0.0'
+        if (Test-Path -LiteralPath $versionFile) { $have = ([string](Get-Content -LiteralPath $versionFile -TotalCount 1)).Trim() }
+        if ($have -notmatch '^v\d+\.\d+\.\d+$') { $have = 'v0.0.0' }
+        if ([version]$tag.Substring(1) -le [version]$have.Substring(1)) {
+            Write-Host "    $have is the newest"
+            return
+        }
+
+        $asset = @($release.assets | Where-Object { $_.name -eq 'windows-amd64.zip' })
+        if ($asset.Count -ne 1) { throw "$tag has no windows-amd64.zip" }
+        if ([string]$asset[0].digest -notmatch '^sha256:([0-9a-f]{64})$') { throw "GitHub gives no checksum for $tag" }
+        $want = $Matches[1]
+
+        if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+        New-Item -ItemType Directory -Path $work | Out-Null
+        $zip = Join-Path $work 'gogcli.zip'
+        Invoke-WebRequest -UseBasicParsing -TimeoutSec 300 -Uri $asset[0].browser_download_url -OutFile $zip
+        if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $want) { throw "the $tag download does not match its checksum" }
+        Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $work 'new')
+        $exe = @(Get-ChildItem -LiteralPath (Join-Path $work 'new') -Recurse -File -Filter 'gogcli.exe')
+        if ($exe.Count -ne 1) { throw "no gogcli.exe in the $tag download" }
+        & $exe[0].FullName manifest generate --help | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "gogcli $tag does not start" }
+
+        Copy-Item -LiteralPath $script:Gog -Destination 'gogcli-previous.exe' -Force
+        try { Copy-Item -LiteralPath $exe[0].FullName -Destination $script:Gog -Force }
+        catch {
+            Copy-Item -LiteralPath 'gogcli-previous.exe' -Destination $script:Gog -Force
+            throw
+        }
+        Set-Content -LiteralPath $versionFile -Value $tag -Encoding ASCII
+        Write-Host "    updated from $have to $tag"
+    } catch {
+        Write-Warning "gogcli was not updated: $($_.Exception.Message). Carrying on with the copy already here."
+    } finally {
+        if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 # One-line transient progress for loops that make many quick gogcli calls.
@@ -921,6 +980,7 @@ try {
         Write-Warning "Could not start transcript: $($_.Exception.Message)"
     }
 
+    if (-not $NoUpdate) { Update-Gogcli }
     $exitCode = Invoke-ArchiveUpdate
 } catch {
     Write-Host ''
