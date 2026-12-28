@@ -33,6 +33,10 @@ checks. `Update-GogArchive.ps1` is that something.
     *superseded by a newer version*, or **net loss**
   - optional protection of net-loss files (`-ProtectNetLoss`)
   - written deletion report and a typed `YES` confirmation
+- **Keeps gogcli up to date.** GOG changes its site now and then, and an old
+  gogcli then stops working. Every run first checks GitHub for a newer release.
+  It is installed only if it matches the checksum GitHub publishes and starts
+  correctly. Otherwise the run carries on with the copy you have.
 - **Scheduler friendly.** `-Force` runs unattended but still stops (exit code 2)
   on anything unusual.
 - **Read-only helper reports** for checking an archive before you touch it.
@@ -51,7 +55,9 @@ checks. `Update-GogArchive.ps1` is that something.
 
 - Windows with **PowerShell 5.1** (built in) or **PowerShell 7+**
 - **gogcli** — download a release for your platform from
-  <https://github.com/Magnitus-/gogcli/releases>
+  <https://github.com/Magnitus-/gogcli/releases>. Use **0.25.0 or newer**: older
+  versions stop with `cannot unmarshal number into Go struct field
+  tag.Tags.ProductCount`
 - A GOG account and a browser where you are logged into it
 - Plenty of disk space (a full library can be several TB)
 
@@ -63,7 +69,7 @@ checks. `Update-GogArchive.ps1` is that something.
 2. **Download the scripts** into that folder, either with git:
 
    ```powershell
-   git clone https://github.com/RobertGonzales1/GOG_Archive_Download_AIVibeCoded.git "D:\GOG\My Archive"
+   git clone https://github.com/RobertGonzales1/GOG_Archive_Download_AICoded.git "D:\GOG\My Archive"
    ```
 
    or with **Code -> Download ZIP** on GitHub and extract the `.ps1` files into
@@ -154,6 +160,7 @@ abort at the prompt, `-SkipGenerate` retries without regenerating the manifest.
 | `-Force` | | Skip the `YES` prompt (for scheduled runs) |
 | `-AcceptShrink` | | Override blocking checks. Interactive use only |
 | `-SkipGenerate` | | Reuse the existing `manifest.json` |
+| `-NoUpdate` | | Don't look for a newer gogcli first |
 | `-NoSpinner` | | Plain output, no progress spinner |
 | `-Root` | script folder | Act on a different archive folder |
 
@@ -185,6 +192,15 @@ Run `Get-Help .\Update-GogArchive.ps1 -Full` for the full documentation of any s
 Writes `skip-32bit-urls.txt`, a list of URL patterns usable with
 `gogcli manifest generate --skip-url`.
 
+### gogcli updates
+
+- The version installed by the script is noted in `gogcli-version.txt`. Without
+  that file, the first run downloads the newest release once.
+- The copy it replaced stays as `gogcli-previous.exe`. To go back, rename it to
+  `gogcli.exe` and run with `-NoUpdate`.
+- A dry run (`-PlanOnly`) also checks for updates. Add `-NoUpdate` to prevent that.
+- The check contacts only GitHub, and sends no GOG account details.
+
 ## Scheduling (optional)
 
 Create a weekly task in Task Scheduler with:
@@ -200,7 +216,7 @@ code 2 as its last result; run it by hand to see why.
 
 These are personal to your archive and are excluded by `.gitignore`:
 
-`cookie`, `gogcli.exe`, `manifest.json`, `manifest-backup-*.json`,
+`cookie`, `gogcli.exe`, `gogcli-previous.exe`, `gogcli-version.txt`, `manifest.json`, `manifest-backup-*.json`,
 `manifest-generation-warnings.json`, `actions.json`, `protected-files.tsv`,
 `deletion-report-*.txt`, `skip-32bit-urls.txt`, `logs\`.
 
